@@ -45,7 +45,7 @@ class OrderUseCase(
                 tryMatch(savedOrder).thenReturn(savedOrder)
             }
             .map { it.toResponse() }
-            .doOnSuccess { log.info("Ordem criada: ${it.id} tipo=${it.type} userId=$userId") }
+            .doOnSuccess { log.info("Ordem criada") }
     }
 
     fun listOpenOrders(): Flux<OrderResponse> =
@@ -107,7 +107,7 @@ class OrderUseCase(
                                     .then(eventPublisher.publishOrderMatched(savedTrade))
                             }
                             .doOnSuccess {
-                                log.info("Match realizado! Trade=${savedTrade.id} buy=${buyOrder.id} sell=${sellOrder.id}")
+                                log.info("Match realizado")
                             }
                     }
             }

@@ -40,14 +40,6 @@ logging:
 
 server:
   port: 8080
-  error:
-    include-message: always
-
-# Segurança em produção
-app:
-  jwt:
-    secret: ${APP_JWT_SECRET:change-this-secret-in-production}
-    expiration: ${APP_JWT_EXPIRATION:86400}
 
 management:
   endpoints:

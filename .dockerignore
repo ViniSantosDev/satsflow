@@ -11,7 +11,7 @@ build/
 *.jar
 target/
 .env
-.env.local
+.env.*
 node_modules/
 dist/
 

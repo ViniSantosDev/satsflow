@@ -1,5 +1,6 @@
 package br.com.vinisantosdev.satsflow.exception
 
+import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -18,7 +19,7 @@ class GlobalExceptionHandler {
         exchange: ServerWebExchange
     ): Mono<ResponseEntity<ErrorResponse>> {
         val errorResponse = ErrorResponse(
-            message = ex.message ?: "Operação inválida",
+            message = "Operação inválida",
             status = HttpStatus.BAD_REQUEST.value()
         )
         return Mono.just(ResponseEntity(errorResponse, HttpStatus.BAD_REQUEST))
@@ -30,7 +31,7 @@ class GlobalExceptionHandler {
         exchange: ServerWebExchange
     ): Mono<ResponseEntity<ErrorResponse>> {
         val errorResponse = ErrorResponse(
-            message = ex.message ?: "Argumento inválido",
+            message = "Argumento inválido",
             status = HttpStatus.BAD_REQUEST.value()
         )
         return Mono.just(ResponseEntity(errorResponse, HttpStatus.BAD_REQUEST))
@@ -57,7 +58,7 @@ class GlobalExceptionHandler {
             message = "Erro interno do servidor",
             status = HttpStatus.INTERNAL_SERVER_ERROR.value()
         )
-        ex.printStackTrace()
+        LoggerFactory.getLogger(javaClass).error("Internal request failure [{}]", ex.javaClass.simpleName)
         return Mono.just(ResponseEntity(errorResponse, HttpStatus.INTERNAL_SERVER_ERROR))
     }
 }
