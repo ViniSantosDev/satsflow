@@ -18,9 +18,10 @@ spring:
     password: myapp_password
     locations: classpath:db/migration
 
-  redis:
-    host: localhost
-    port: 6379
+  data:
+    redis:
+      host: localhost
+      port: 6379
 
   sql:
     init:

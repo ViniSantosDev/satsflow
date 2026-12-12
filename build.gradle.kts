@@ -22,6 +22,8 @@ repositories {
 val mockitoAgent by configurations.creating
 
 dependencies {
+	implementation("fr.acinq.secp256k1:secp256k1-kmp-jvm:0.15.0")
+	runtimeOnly("fr.acinq.secp256k1:secp256k1-kmp-jni-jvm:0.15.0")
 	implementation("org.springframework.boot:spring-boot-starter-webflux")
 	implementation("org.springframework.boot:spring-boot-starter-security")
 	implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
