@@ -1,1 +1,19 @@
-{"name":"satsflow-nostr","private":true,"type":"module","engines":{"node":">=22.12"},"scripts":{"test":"node --test","start":"node server.js"},"dependencies":{"@noble/curves":"2.5.0"}}
+{
+  "name": "satsflow-nostr",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "test": "node --test server.test.js",
+    "start": "node server.js",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@noble/curves": "2.5.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
+}

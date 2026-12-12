@@ -1,0 +1,35 @@
+name: Nostr login
+
+on:
+  pull_request:
+    branches: [develop]
+    paths: ['nostr/**', '.github/workflows/nostr.yml']
+  push:
+    branches: [develop]
+    paths: ['nostr/**', '.github/workflows/nostr.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: nostr
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: nostr/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: python3 scripts/prepare-nos2x.py
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
