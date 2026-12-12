@@ -26,14 +26,6 @@ spring:
     init:
       mode: never  # Flyway cuida do schema
 
-logging:
-  level:
-    root: DEBUG
-    org.springframework.r2dbc: DEBUG
-    org.springframework.security: DEBUG
-    org.springframework.web: DEBUG
-    org.flywaydb: DEBUG
-
 server:
   port: 8080
 
@@ -42,8 +34,3 @@ management:
     web:
       exposure:
         include: health,info,metrics,prometheus
-
-app:
-  jwt:
-    secret: dev-secret-key-not-for-production
-    expiration: 604800

@@ -88,9 +88,23 @@ O workflow [Backend](.github/workflows/backend.yml) executa o mesmo comando nos 
 2. **Configure o banco de dados**
    - PostgreSQL rodando em `localhost:5432`
    - Redis rodando em `localhost:6379`
-   - Atualize `application.yml` conforme necessário
+   - Confira o banco e o usuário de `application-dev.yml` para execução local.
 
-3. **Execute a aplicação**
+3. **Configure o JWT e execute a aplicação**
+
+   A aplicação exige três variáveis em todos os perfis. Exemplo para uma sessão local em Bash com OpenSSL:
+
+   ```bash
+   export SPRING_PROFILES_ACTIVE=dev
+   export APP_JWT_SECRET="$(openssl rand -base64 32)"
+   export APP_JWT_ISSUER=satsflow-dev
+   export APP_JWT_AUDIENCE=satsflow-api
+   ```
+
+   Em produção, injete uma chave exclusiva pelo gerenciador de segredos e defina emissor e audiência próprios. Use pelo menos 32 bytes aleatórios em Base64 padrão. Substitua eventuais chaves anteriores. Trocar a chave invalida tokens existentes. Não grave credenciais no repositório. O Compose lê `.env`, enquanto o comando abaixo usa o ambiente do terminal.
+
+   O backend valida HS256, exige `exp` futuro, `iss` exato, `aud` contendo a audiência configurada e `sub` no formato UUID. Respeita `nbf` quando presente, sem tolerância de relógio. Mantenha os relógios sincronizados. Este serviço ainda não emite tokens. A antiga variável `APP_JWT_EXPIRATION` não controla a validade.
+
    ```bash
    ./gradlew bootRun
    ```
