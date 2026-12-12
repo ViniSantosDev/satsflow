@@ -56,19 +56,32 @@ src/main/kotlin/br/com/vinisantosdev/satsflow/
     └── ChatWebSocketHandler.kt
 ```
 
+## Build e testes do backend
+
+Use o JDK 21 na branch `develop`. O wrapper baixa o Gradle na primeira execução e verifica o SHA-256 da distribuição. Não é necessário instalar o Gradle separadamente.
+
+```bash
+git clone --branch develop https://github.com/ViniSantosDev/satsflow.git
+cd satsflow
+./gradlew clean test
+```
+
+No PowerShell, use `.\gradlew.bat clean test`. O teste de inicialização usa o perfil `test`, uma chave efêmera e H2 em memória via R2DBC. A consulta `SELECT 1` verifica a conexão reativa. A suíte não exige PostgreSQL, Redis ou credenciais externas e não valida o esquema de produção nem as operações do Redis.
+
+O workflow [Backend](.github/workflows/backend.yml) executa o mesmo comando nos PRs para `develop` e nos pushes nessa branch. Abra `build/reports/tests/test/index.html` localmente ou baixe o artefato `backend-tests` no GitHub Actions.
+
 ## 🚀 Como Começar
 
 ### Pré-requisitos
 - Java 21+
 - PostgreSQL 12+
 - Redis 6+
-- Gradle
 
 ### Instalação e Execução
 
 1. **Clone o repositório**
    ```bash
-   git clone <repo>
+   git clone --branch develop https://github.com/ViniSantosDev/satsflow.git
    cd satsflow
    ```
 

@@ -19,18 +19,25 @@ repositories {
 	mavenCentral()
 }
 
+val mockitoAgent by configurations.creating
+
 dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-webflux")
 	implementation("org.springframework.boot:spring-boot-starter-security")
 	implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
 	implementation("org.springframework.security:spring-security-oauth2-jose")
 	implementation("org.springframework.boot:spring-boot-starter-data-redis-reactive")
-	runtimeOnly("org.postgresql:postgresql")
+	implementation("org.springframework.boot:spring-boot-starter-data-r2dbc")
+	implementation("org.springframework.boot:spring-boot-starter-validation")
+	runtimeOnly("org.postgresql:r2dbc-postgresql")
+	testRuntimeOnly("io.r2dbc:r2dbc-h2")
+	testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 	implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
 	implementation("io.projectreactor.kotlin:reactor-kotlin-extensions")
 	implementation("org.jetbrains.kotlinx:kotlinx-coroutines-reactor")
 	implementation("org.jetbrains.kotlin:kotlin-reflect")
 	testImplementation("org.springframework.boot:spring-boot-starter-test")
+	mockitoAgent("org.mockito:mockito-core") { isTransitive = false }
 	testImplementation("io.projectreactor:reactor-test")
 }
 
@@ -42,4 +49,6 @@ kotlin {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	// Load Mockito at startup on JDK 21 even when dynamic attachment is unavailable.
+	jvmArgs("-javaagent:${mockitoAgent.singleFile}")
 }
