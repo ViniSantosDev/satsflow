@@ -19,6 +19,8 @@ repositories {
 	mavenCentral()
 }
 
+val mockitoAgent by configurations.creating
+
 dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-webflux")
 	implementation("org.springframework.boot:spring-boot-starter-security")
@@ -35,6 +37,7 @@ dependencies {
 	implementation("org.jetbrains.kotlinx:kotlinx-coroutines-reactor")
 	implementation("org.jetbrains.kotlin:kotlin-reflect")
 	testImplementation("org.springframework.boot:spring-boot-starter-test")
+	mockitoAgent("org.mockito:mockito-core") { isTransitive = false }
 	testImplementation("io.projectreactor:reactor-test")
 }
 
@@ -46,4 +49,6 @@ kotlin {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	// Load Mockito at startup on JDK 21 even when dynamic attachment is unavailable.
+	jvmArgs("-javaagent:${mockitoAgent.singleFile}")
 }
