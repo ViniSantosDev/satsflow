@@ -68,7 +68,7 @@ cd satsflow
 ./gradlew clean test
 ```
 
-No PowerShell, use `.\gradlew.bat clean test`. O teste de inicialização usa o perfil `test`, uma chave efêmera e H2 em memória via R2DBC. A consulta `SELECT 1` verifica a conexão reativa. A suíte não exige PostgreSQL, Redis ou credenciais externas e não valida o esquema de produção nem as operações do Redis.
+No PowerShell, use `.\gradlew.bat clean test`. O teste de inicialização usa o perfil `test`, uma chave efêmera e H2 em memória via R2DBC. A consulta `SELECT 1` verifica a conexão reativa. A suíte padrão não exige PostgreSQL, Redis ou credenciais externas e não valida o esquema de produção nem as operações do Redis.
 
 O workflow [Backend](.github/workflows/backend.yml) executa o mesmo comando nos PRs para `develop` e nos pushes nessa branch. Abra `build/reports/tests/test/index.html` localmente ou baixe o artefato `backend-tests` no GitHub Actions.
 
@@ -112,6 +112,10 @@ O workflow [Backend](.github/workflows/backend.yml) executa o mesmo comando nos 
    ```
 
 A aplicação estará disponível em `http://localhost:8080`
+
+## Prova de chave Nostr no WebFlux
+
+A [verificação NIP-98](docs/nostr-webflux.md) é opcional. Para executar também os testes de integração, disponibilize um Redis 6.2+ de teste no loopback e use `SATSFLOW_TEST_REDIS_PORT=6379 ./gradlew clean test`. O CI fornece Redis 7. Sem essa variável, os testes de integração Nostr ficam desativados.
 
 ## 📚 Referência de Documentação
 
