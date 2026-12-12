@@ -1,5 +1,7 @@
 # Satsflow - P2P Bitcoin Trading Platform
 
+> **MVP em simulação.** Use apenas dados fictícios. Consulte o [modelo de ameaças e limites de custódia](docs/modelo-de-ameacas.md) antes de integrar pagamentos.
+
 Uma plataforma de trading peer-to-peer de Bitcoin em tempo real com chat integrado, desenvolvida em **Kotlin** com **Spring Boot 3.5** usando programação reativa.
 
 ## 🎯 Objetivo
