@@ -61,7 +61,7 @@ export function app(clock = () => Math.floor(Date.now() / 1000)) {
       res.setHeader('Set-Cookie', 'sf_demo=' + key + '; HttpOnly; SameSite=Strict; Path=/; Max-Age=' + ttl)
     }
     if (req.method === 'GET' && req.url === '/me')
-      return current?.pubkey ? send(200, { pubkey: current.pubkey }) : send(401)
+      return current?.pubkey ? send(200, { pubkey: current.pubkey, expires_at: current.until }) : send(401)
     if (req.method !== 'POST') return send(404)
     if (req.url === '/logout') {
       rotate({}, 0)

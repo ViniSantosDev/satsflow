@@ -42,7 +42,7 @@ test('browser binding, concurrent replay, rotation and logout', async t => {
   const session = cookie(results.find(r => r.ok))
   assert.notEqual(session, sid)
   assert.equal((await request('/me', sid)).status, 401)
-  assert.deepEqual(await (await request('/me', session)).json(), { pubkey })
+  assert.deepEqual(await (await request('/me', session)).json(), { pubkey, expires_at: 1800000300 })
   await request('/logout', session)
   assert.equal((await request('/me', session)).status, 401)
 })

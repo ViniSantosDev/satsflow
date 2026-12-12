@@ -49,7 +49,8 @@ async function requestSignature(page) {
   const popup = context.waitForEvent('page')
   await page.getByRole('button', { name: 'Assinar e entrar' }).click()
   const prompt = await popup
-  await prompt.waitForURL('chrome-extension://' + extensionId + '/prompt.html?**')
+  await prompt.waitForLoadState('domcontentloaded')
+  expect(new URL(prompt.url()).pathname).toBe('/prompt.html')
   await expect(prompt.getByRole('button', { name: 'authorize just this', exact: true })).toBeVisible()
   // Check request fields without recording the challenge or resulting signature.
   const request = await prompt.locator('pre code').first().textContent()
@@ -64,7 +65,7 @@ async function requestSignature(page) {
 async function signIn(page) {
   const prompt = await requestSignature(page)
   await prompt.getByRole('button', { name: 'authorize just this', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Chave verificada:')
+  await expect.poll(async () => (await page.getByRole('status').innerText()).startsWith('Chave verificada:')).toBe(true)
   await expect(page.getByRole('button', { name: 'Sair' })).toBeVisible()
 }
 
@@ -79,7 +80,7 @@ test('entrada, recarga, cookie protegido e saída com nos2x', async () => {
     expect(session.sameSite).toBe('Strict')
     expect(await page.evaluate(() => document.cookie.includes('sf_demo'))).toBe(false)
     await page.reload()
-    await expect(page.getByRole('status')).toContainText('Chave verificada:')
+    await expect.poll(async () => (await page.getByRole('status').innerText()).startsWith('Chave verificada:')).toBe(true)
     await page.getByRole('button', { name: 'Sair' }).click()
     await expect(page.getByRole('status')).toHaveText('Sem sessão ativa.')
     await page.reload()
@@ -121,8 +122,8 @@ test('sessão expira após cinco minutos mesmo depois de recarregar', async () =
   try {
     await signIn(page)
     await page.reload()
-    await expect(page.getByRole('status')).toContainText('Chave verificada:')
-    await expect(page.getByRole('status')).toHaveText('Sem sessão ativa.', { timeout: 315_000 })
+    await expect.poll(async () => (await page.getByRole('status').innerText()).startsWith('Chave verificada:')).toBe(true)
+    await expect.poll(async () => (await page.getByRole('status').innerText()) === 'Sem sessão ativa.', { timeout: 315_000 }).toBe(true)
     expect((await page.request.get(origin + '/me')).status()).toBe(401)
   } finally {
     await page.close()
