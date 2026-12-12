@@ -18,3 +18,21 @@ Abra http://localhost:8787 com uma extensão [NIP-07](https://github.com/nostr-p
 ## Antes de integrar
 
 Implementar verificação no WebFlux com origem HTTPS configurada, limitação de tentativas, consumo atômico com TTL no Redis e cookie Secure. Vincular chave única a UUID após reautenticação, verificar suspensão e definir recuperação e revogação. Exigir autorização específica para cada operação financeira. Não registrar cookies, cabeçalhos de autenticação ou desafios.
+
+## Validação com extensão real
+
+A suíte de navegador usa nos2x 2.5.2 publicada na Chrome Web Store e Playwright 1.66.0. A extensão gera uma identidade descartável pelo próprio botão `generate`. Cada assinatura é aprovada na janela `authorize just this`. Nenhuma chave é lida pelo teste ou exportada. O perfil temporário é removido ao encerrar.
+
+Na pasta `nostr`, com Node 24 e Python 3:
+
+```bash
+npm ci --ignore-scripts
+python3 scripts/prepare-nos2x.py
+npx playwright install --with-deps chromium
+npm test
+npm run test:e2e
+```
+
+A preparação verifica o SHA-256 e a versão do pacote antes de extrair. Se o pacote publicado mudar, o teste para até que a atualização seja revisada. Execute em máquina ou runner Linux com suporte a Chromium completo e extensões. O teste cria seu próprio servidor na porta 8787 e precisa que ela esteja livre.
+
+A suíte leva cerca de sete minutos para exercitar os prazos reais de 60 segundos do desafio e cinco minutos da sessão. Inclui entrada, recarga, cookie HttpOnly/SameSite, saída, recusa, desafio vencido e ausência de extensão. Usa perfil e cookies separados para o cenário sem assinador. O workflow [Nostr login](../.github/workflows/nostr.yml) executa a mesma suíte nos PRs do laboratório. Capturas, vídeos e traces estão desativados para evitar exportar os dados da identidade de teste.
