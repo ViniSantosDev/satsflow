@@ -24,7 +24,7 @@ spring:
   sql:
     init:
       mode: always
-      platform: postgresql
+      schema-locations: classpath:schema-postgres.sql,classpath:nostr-identity.sql
 
 logging:
   level:

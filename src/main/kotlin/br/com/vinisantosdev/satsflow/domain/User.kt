@@ -10,8 +10,8 @@ import java.util.UUID
 @Table("users")
 data class User(
     @Id val id: UUID = UUID.randomUUID(),
-    val email: String,
-    val passwordHash: String,
+    val email: String?,
+    val passwordHash: String?,
     val username: String,
     val role: UserRole = UserRole.USER,
     val kycStatus: KycStatus = KycStatus.PENDING,

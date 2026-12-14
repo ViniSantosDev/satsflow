@@ -1,0 +1,194 @@
+package br.com.vinisantosdev.satsflow.nostr
+
+import br.com.vinisantosdev.satsflow.SatsflowApplication
+import com.fasterxml.jackson.databind.JsonNode
+import com.nimbusds.jwt.SignedJWT
+import fr.acinq.secp256k1.Secp256k1
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
+import org.springframework.boot.builder.SpringApplicationBuilder
+import org.springframework.boot.web.reactive.context.ReactiveWebServerApplicationContext
+import org.springframework.r2dbc.core.DatabaseClient
+import org.springframework.security.crypto.password.PasswordEncoder
+import org.springframework.test.web.reactive.server.WebTestClient
+import java.security.SecureRandom
+import java.time.Duration
+import java.util.*
+import java.util.concurrent.*
+
+private const val AUTH = "/api/v1/auth/nostr"
+private const val COOKIE_NAME = "__Host-satsflow-proof"
+private fun newKey() = ByteArray(32).also(SecureRandom()::nextBytes)
+private fun publicKey(secret: ByteArray) =
+    HexFormat.of().formatHex(Secp256k1.pubkeyCreate(secret).copyOfRange(1, 33))
+
+@EnabledIfEnvironmentVariable(named = "SATSFLOW_TEST_POSTGRES_PORT", matches = "[0-9]+")
+@EnabledIfEnvironmentVariable(named = "SATSFLOW_TEST_REDIS_PORT", matches = "[0-9]+")
+class IdentityIntegrationTest {
+    private val origin = "https://test-${UUID.randomUUID()}.example.org"
+    private val jwtKey = Base64.getEncoder().encodeToString(newKey())
+
+    private fun instance() = SpringApplicationBuilder(SatsflowApplication::class.java)
+        .profiles("test").run(
+            "--server.port=0", "--server.address=127.0.0.1", "--app.nostr.enabled=true",
+            "--app.nostr.origin=$origin", "--app.jwt.issuer=test", "--app.jwt.audience=test",
+            "--app.jwt.secret=$jwtKey", "--spring.data.redis.host=127.0.0.1",
+            "--spring.data.redis.port=${System.getenv("SATSFLOW_TEST_REDIS_PORT")}",
+            "--spring.r2dbc.url=r2dbc:postgresql://127.0.0.1:${System.getenv("SATSFLOW_TEST_POSTGRES_PORT")}/postgres",
+            "--spring.r2dbc.username=testuser", "--spring.r2dbc.password=test-only",
+            "--spring.sql.init.mode=always",
+            "--spring.sql.init.schema-locations=classpath:schema-postgres.sql,classpath:nostr-identity.sql"
+        ) as ReactiveWebServerApplicationContext
+
+    private fun client(app: ReactiveWebServerApplicationContext) = WebTestClient.bindToServer()
+        .baseUrl("http://127.0.0.1:${app.webServer.port}")
+        .defaultHeader("Origin", origin).responseTimeout(Duration.ofSeconds(8)).build()
+
+    private fun action(
+        api: WebTestClient, action: String, key: ByteArray, extra: Map<String, String> = emptyMap(),
+        binding: List<List<String>> = emptyList(), replacement: ByteArray? = null,
+        requested: String = action
+    ): WebTestClient.ResponseSpec {
+        val start = api.post().uri("$AUTH/challenge").header("X-Nostr-Action", requested)
+            .exchange().expectStatus().isOk.expectBody(JsonNode::class.java).returnResult()
+        val data = start.responseBody!!
+        val cookie = start.responseCookies.getFirst(COOKIE_NAME)!!.value
+        val url = "$origin$AUTH/$action"
+        fun sign(secret: ByteArray, tags: List<List<String>>) = proof(
+            url, data["challenge"].asText(), data["created_at"].asLong(), extra = tags, secret = secret
+        )
+        return api.post().uri("$AUTH/$action").cookie(COOKIE_NAME, cookie)
+            .header("Authorization", sign(key, binding)).headers { headers ->
+                extra.forEach { (name, value) -> headers.set(name, value) }
+                if (replacement != null) headers.set("X-New-Proof", sign(replacement, emptyList()))
+            }.exchange()
+    }
+
+    private fun login(api: WebTestClient, key: ByteArray): String {
+        val response = action(api, "login", key).expectStatus().isOk
+            .expectHeader().valueEquals("Cache-Control", "no-store")
+            .expectBody(JsonNode::class.java).returnResult().responseBody!!
+        assertEquals(900, response["expires_in"].asInt())
+        val token = response["access_token"].asText()
+        val claims = SignedJWT.parse(token).jwtClaimsSet
+        assertEquals(900000L, claims.expirationTime.time - claims.issueTime.time)
+        assertFalse(claims.claims.containsKey("pubkey"))
+        return token
+    }
+
+    private fun me(api: WebTestClient, token: String) = api.get().uri("/api/v1/session/me")
+        .headers { it.setBearerAuth(token) }.exchange()
+
+    @Test
+    fun concurrentLoginLogoutExpirationAndSuspension() {
+        instance().use { first ->
+            instance().use { second ->
+                val key = newKey()
+                val a = client(first)
+                val b = client(second)
+                val db = first.getBean(DatabaseClient::class.java)
+                action(a, "login", key, requested = "verify").expectStatus().isUnauthorized
+                val barrier = CyclicBarrier(2)
+                val tokens = Executors.newFixedThreadPool(2).use { pool ->
+                    listOf(a, b).map { api ->
+                        pool.submit<String> { barrier.await(5, TimeUnit.SECONDS); login(api, key) }
+                    }.map { it.get(15, TimeUnit.SECONDS) }
+                }
+                val claims = tokens.map { SignedJWT.parse(it).jwtClaimsSet }
+                assertEquals(claims.first().subject, claims.last().subject)
+                assertNotEquals(claims.first().jwtid, claims.last().jwtid)
+                val id = UUID.fromString(claims.first().subject)
+                val profile = me(b, tokens.first()).expectStatus().isOk.expectBody(JsonNode::class.java)
+                    .returnResult().responseBody!!
+                assertEquals(setOf("alias"), profile.fieldNames().asSequence().toSet())
+                assertTrue(profile["alias"].asText().matches(Regex("sat_[a-f0-9]{24}")))
+                val alias = profile["alias"].asText()
+                val publicView = a.get().uri("/api/v1/profiles/$alias").exchange().expectStatus().isOk
+                    .expectBody(JsonNode::class.java).returnResult().responseBody!!
+                assertEquals(profile, publicView)
+                b.post().uri("/api/v1/session/logout").exchange().expectStatus().isUnauthorized
+                b.post().uri("/api/v1/session/logout").headers { it.setBearerAuth(tokens.first()) }
+                    .exchange().expectStatus().isNoContent
+                me(a, tokens.first()).expectStatus().isUnauthorized
+                me(a, tokens.last()).expectStatus().isOk
+                db.sql("UPDATE login_sessions SET expires_at=now() WHERE user_id=:id")
+                    .bind("id", id).fetch().rowsUpdated().block()
+                me(b, tokens.last()).expectStatus().isUnauthorized
+                val live = login(a, key)
+                fun active(value: Boolean) = db.sql("UPDATE users SET is_active=:active WHERE id=:id")
+                    .bind("id", id).bind("active", value).fetch().rowsUpdated().block()
+                active(false)
+                a.get().uri("/api/v1/profiles/$alias").exchange().expectStatus().isNotFound
+                me(b, live).expectStatus().isUnauthorized
+                action(b, "login", key).expectStatus().isUnauthorized
+                active(true)
+                me(b, live).expectStatus().isUnauthorized
+            }
+        }
+    }
+
+    @Test
+    fun existingAccountNeedsPasswordAndCannotBeRelinked() {
+        instance().use { app ->
+            val api = client(app)
+            val key = newKey()
+            val username = "legacy-" + UUID.randomUUID()
+            val id = UUID.randomUUID()
+            val password = UUID.randomUUID().toString()
+            val hash = app.getBean(PasswordEncoder::class.java).encode(password)
+            app.getBean(DatabaseClient::class.java).sql(
+                "INSERT INTO users(id, username, password_hash) VALUES (:id,:name,:hash)"
+            ).bind("id", id).bind("name", username).bind("hash", hash).fetch().rowsUpdated().block()
+            fun link(secret: ByteArray, pass: String) = action(api, "link", secret,
+                mapOf("X-Account-Name" to username, "X-Account-Password" to pass),
+                listOf(listOf("account", digest(username))))
+            link(key, "incorrect").expectStatus().isUnauthorized
+            link(key, password).expectStatus().isNoContent
+            link(newKey(), password).expectStatus().isUnauthorized
+            assertEquals(id.toString(), SignedJWT.parse(login(api, key)).jwtClaimsSet.subject)
+        }
+    }
+
+    @Test
+    fun rotationRequiresBothSignersAndRollsBackOnConflict() {
+        instance().use { app ->
+            val api = client(app)
+            val old = newKey()
+            val other = newKey()
+            val next = newKey()
+            val token = login(api, old)
+            login(api, other)
+            fun rotate(target: ByteArray, signer: ByteArray) = action(api, "rotate", old,
+                binding = listOf(listOf("replacement", publicKey(target))), replacement = signer)
+            rotate(next, other).expectStatus().isUnauthorized
+            rotate(other, other).expectStatus().isUnauthorized
+            me(api, token).expectStatus().isOk
+            rotate(next, next).expectStatus().isNoContent
+            me(api, token).expectStatus().isUnauthorized
+            action(api, "login", old).expectStatus().isUnauthorized
+            assertEquals(SignedJWT.parse(token).jwtClaimsSet.subject, SignedJWT.parse(login(api, next)).jwtClaimsSet.subject)
+        }
+    }
+
+    @Test
+    fun recoveryCodeIsSingleUseAndRevokesAllSessions() {
+        instance().use { app ->
+            val api = client(app)
+            val old = newKey()
+            val next = newKey()
+            val token = login(api, old)
+            val code = action(api, "recovery-code", old).expectStatus().isOk
+                .expectBody(JsonNode::class.java).returnResult().responseBody!!["recovery_code"].asText()
+            action(api, "recovery-code", old).expectStatus().isUnauthorized
+            fun recover(secret: ByteArray, value: String) = action(api, "recover", secret,
+                mapOf("X-Recovery-Code" to value), listOf(listOf("recovery", digest(value))))
+            recover(next, "0".repeat(64)).expectStatus().isUnauthorized
+            recover(next, code).expectStatus().isNoContent
+            recover(newKey(), code).expectStatus().isUnauthorized
+            me(api, token).expectStatus().isUnauthorized
+            action(api, "login", old).expectStatus().isUnauthorized
+            assertEquals(SignedJWT.parse(token).jwtClaimsSet.subject, SignedJWT.parse(login(api, next)).jwtClaimsSet.subject)
+        }
+    }
+}

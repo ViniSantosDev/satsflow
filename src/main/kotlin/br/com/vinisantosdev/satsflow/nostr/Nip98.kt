@@ -19,7 +19,7 @@ internal object Nip98 {
     private val signature = Regex("[0-9a-f]{128}")
     private val fields = setOf("id", "pubkey", "sig", "kind", "created_at", "content", "tags")
 
-    fun verify(header: String, url: String, challenge: String, now: Long): String? {
+    fun verify(header: String, url: String, challenge: String, now: Long, binding: Pair<String, String>? = null): String? {
         if (header.length !in 7..2054 || !header.startsWith("Nostr ")) return null
         return try {
             val bytes = Base64.getDecoder().decode(header.substring(6))
@@ -36,6 +36,7 @@ internal object Nip98 {
 
             val tags = event["tags"]
             val expected = mutableMapOf("u" to url, "method" to "POST", "challenge" to challenge)
+            if (binding != null) expected[binding.first] = binding.second
             if (!tags.isArray || tags.size() != expected.size) return null
             for (tag in tags) {
                 if (!tag.isArray || tag.size() != 2 || !tag[0].isTextual || !tag[1].isTextual ||

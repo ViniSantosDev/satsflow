@@ -105,7 +105,7 @@ O workflow [Backend](.github/workflows/backend.yml) executa o mesmo comando nos 
 
    Em produção, injete uma chave exclusiva pelo gerenciador de segredos e defina emissor e audiência próprios. Use pelo menos 32 bytes aleatórios em Base64 padrão. Substitua eventuais chaves anteriores. Trocar a chave invalida tokens existentes. Não grave credenciais no repositório. O Compose lê `.env`, enquanto o comando abaixo usa o ambiente do terminal.
 
-   O backend valida HS256, exige `exp` futuro, `iss` exato, `aud` contendo a audiência configurada e `sub` no formato UUID. Respeita `nbf` quando presente, sem tolerância de relógio. Mantenha os relógios sincronizados. Este serviço ainda não emite tokens. A antiga variável `APP_JWT_EXPIRATION` não controla a validade.
+   O backend valida HS256, exige `exp` futuro, `iss` exato, `aud` contendo a audiência configurada e `sub` no formato UUID. Respeita `nbf` quando presente, sem tolerância de relógio. Mantenha os relógios sincronizados. Com Nostr ativo, o serviço emite tokens de sessão de 15 minutos. A antiga variável `APP_JWT_EXPIRATION` não controla a validade.
 
    ```bash
    ./gradlew bootRun
@@ -113,7 +113,9 @@ O workflow [Backend](.github/workflows/backend.yml) executa o mesmo comando nos 
 
 A aplicação estará disponível em `http://localhost:8080`
 
-## Prova de chave Nostr no WebFlux
+## Login Nostr no WebFlux
+
+Veja [identidade e sessões](docs/identidade-nostr.md) para migração PostgreSQL, login NIP-07, vínculo de conta antiga, logout e recuperação. O CI usa PostgreSQL 16 e Redis 7. Para executar a suíte completa, use as duas variáveis de teste indicadas no guia.
 
 A [verificação NIP-98](docs/nostr-webflux.md) é opcional. Para executar também os testes de integração, disponibilize um Redis 6.2+ de teste no loopback e use `SATSFLOW_TEST_REDIS_PORT=6379 ./gradlew clean test`. O CI fornece Redis 7. Sem essa variável, os testes de integração Nostr ficam desativados.
 

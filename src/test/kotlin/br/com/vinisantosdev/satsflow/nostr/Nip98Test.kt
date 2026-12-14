@@ -24,9 +24,9 @@ internal fun proof(
     kind: Int = 27235,
     method: String = "POST",
     content: String = "",
-    extra: List<List<String>> = emptyList()
+    extra: List<List<String>> = emptyList(),
+    secret: ByteArray = ByteArray(32).also(SecureRandom()::nextBytes)
 ): String {
-    val secret = ByteArray(32).also(SecureRandom()::nextBytes)
     val key = hex.formatHex(Secp256k1.pubkeyCreate(secret).copyOfRange(1, 33))
     val tags = listOf(listOf("u", url), listOf("method", method), listOf("challenge", challenge)) + extra
     val id = sha256(mapper.writeValueAsBytes(listOf(0, key, timestamp, kind, tags, content)))

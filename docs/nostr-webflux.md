@@ -1,6 +1,6 @@
 # Prova de chave Nostr
 
-A API da issue #6 verifica o controle de uma chave pública. A resposta vale apenas para a requisição atual. Ela não concede acesso às ordens nem emite JWT. O vínculo de conta e a sessão autenticada pertencem à #10. Nunca aceite uma chave retornada pelo cliente como prova anterior.
+A API da issue #6 verifica o controle de uma chave pública. A resposta vale apenas para a requisição atual. Ela não concede acesso às ordens nem emite JWT. Para entrar, use o [fluxo de login e recuperação](identidade-nostr.md) com a ação login. Nunca aceite uma chave retornada pelo cliente como prova anterior.
 
 ## Configuração
 
