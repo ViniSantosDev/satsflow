@@ -191,4 +191,49 @@ class IdentityIntegrationTest {
             assertEquals(SignedJWT.parse(token).jwtClaimsSet.subject, SignedJWT.parse(login(api, next)).jwtClaimsSet.subject)
         }
     }
+
+    @Test
+    fun publicBookFiltersPrivacyAndLiveRemoval() {
+        instance().use { app ->
+            val api = client(app)
+            val token = login(api, newKey())
+            val path = "/api/v1/orders"
+            fun create(amount: Int, method: String, side: String = "SELL") =
+                api.post().uri(path).headers { it.setBearerAuth(token) }
+                    .bodyValue(mapOf("amountBrl" to amount, "paymentMethod" to method, "type" to side))
+                    .exchange().expectStatus().isCreated.expectBody(JsonNode::class.java)
+                    .returnResult().responseBody!!["id"].asText()
+            val first = create(101, "PIX")
+            val second = create(102, "PIX")
+            create(101, "TED")
+            create(102, "PIX", "BUY")
+            val query = "?type=SELL&paymentMethod=PIX&minBrl=101&maxBrl=102"
+            fun page(suffix: String) = api.get().uri(path + query + suffix).exchange()
+                .expectStatus().isOk.expectBody(JsonNode::class.java).returnResult().responseBody!!
+            val row = page("&size=1")[0]
+            assertEquals(second, row["id"].asText())
+            assertEquals(first, page("&size=1&page=1")[0]["id"].asText())
+            assertEquals(setOf("id", "type", "amountBtc", "pricePerBtc", "status", "createdAt",
+                "paymentMethod", "totalBrl", "expiresAt", "quotedAt", "quoteSource", "simulated",
+                "premiumPercent", "minBrl", "maxBrl"), row.fieldNames().asSequence().toSet())
+            assertTrue(row["simulated"].asBoolean())
+            assertEquals("MOCK", row["quoteSource"].asText())
+            assertEquals(102, row["minBrl"].asInt())
+            assertEquals(102, row["maxBrl"].asInt())
+            for (bad in listOf("size=101", "page=-1", "minBrl=2&maxBrl=1", "type=OTHER")) {
+                api.get().uri("$path?$bad").exchange().expectStatus().isBadRequest
+            }
+            val snapshots = api.get().uri("$path/stream$query").exchange().expectStatus().isOk
+                .returnResult(String::class.java).responseBody.take(2).toIterable(1).iterator()
+            val initial = com.fasterxml.jackson.databind.ObjectMapper().readTree(snapshots.next())
+            assertEquals(page(""), initial)
+            api.delete().uri("$path/$first").headers { it.setBearerAuth(token) }
+                .exchange().expectStatus().isNoContent
+            app.getBean(DatabaseClient::class.java)
+                .sql("UPDATE orders SET expires_at=now() WHERE id=:id")
+                .bind("id", UUID.fromString(second)).then().block()
+            assertEquals("[]", snapshots.next())
+            assertTrue(page("").isEmpty)
+        }
+    }
 }

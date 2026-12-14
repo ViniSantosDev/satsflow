@@ -99,3 +99,33 @@ CREATE INDEX IF NOT EXISTS idx_chat_sent_at ON chat_messages(sent_at);
 CREATE INDEX IF NOT EXISTS idx_audit_user_id ON audit_logs(user_id);
 CREATE INDEX IF NOT EXISTS idx_audit_created_at ON audit_logs(created_at DESC);
 
+
+-- Livro P2P. Registros legados não têm lado nem meio de pagamento verificáveis.
+ALTER TABLE orders
+    ALTER COLUMN buyer_id DROP NOT NULL,
+    ALTER COLUMN amount_brl DROP NOT NULL,
+    ALTER COLUMN price_at_creation DROP NOT NULL,
+    ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id),
+    ADD COLUMN IF NOT EXISTS type VARCHAR(4),
+    ADD COLUMN IF NOT EXISTS payment_method VARCHAR(20),
+    ADD COLUMN IF NOT EXISTS total_brl NUMERIC(18,2),
+    ADD COLUMN IF NOT EXISTS price_per_btc NUMERIC(18,2),
+    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;
+
+CREATE INDEX IF NOT EXISTS idx_open_book ON orders(created_at DESC, id DESC)
+    WHERE status = 'OPEN' AND user_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS trades (
+    id UUID PRIMARY KEY,
+    buy_order_id UUID NOT NULL UNIQUE REFERENCES orders(id),
+    sell_order_id UUID NOT NULL UNIQUE REFERENCES orders(id),
+    buyer_id UUID NOT NULL REFERENCES users(id),
+    seller_id UUID NOT NULL REFERENCES users(id),
+    amount_btc NUMERIC(18,8) NOT NULL,
+    price_per_btc NUMERIC(18,2) NOT NULL,
+    total_brl NUMERIC(18,2) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    completed_at TIMESTAMPTZ
+);
