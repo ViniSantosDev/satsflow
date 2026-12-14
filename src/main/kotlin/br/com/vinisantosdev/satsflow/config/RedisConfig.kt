@@ -33,6 +33,7 @@ class RedisConfig {
     @Bean
     fun objectMapper(): ObjectMapper {
         return ObjectMapper()
+            .registerModule(com.fasterxml.jackson.module.kotlin.KotlinModule.Builder().build())
             .registerModule(JavaTimeModule())
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
     }

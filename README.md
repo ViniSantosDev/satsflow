@@ -128,3 +128,13 @@ A [verificação NIP-98](docs/nostr-webflux.md) é opcional. Para executar tamb�
 * [Spring WebFlux Documentation](https://spring.io/projects/spring-webflux)
 * [R2DBC Homepage](https://r2dbc.io)
 * [Accessing data with R2DBC](https://spring.io/guides/gs/accessing-data-r2dbc/)
+
+### Livro de ofertas de teste
+
+Reaplique `src/main/resources/schema-postgres.sql` no PostgreSQL antes de usar o livro. As linhas antigas sem lado e forma de pagamento continuam no banco e ficam fora da listagem. Use UTC. O ambiente de desenvolvimento exige aplicação manual.
+
+`GET /api/v1/orders?type=SELL&paymentMethod=PIX&minBrl=100&maxBrl=500&page=0&size=20` retorna um array ordenado por criação e ID decrescentes. Filtros opcionais incluem BUY ou SELL, PIX, TED ou BANK_TRANSFER e total em reais com extremos inclusivos. A página começa em 0 (até 10000), com 20 itens por padrão (1 a 100). Novas ordens podem deslocar páginas.
+
+`GET /api/v1/orders/stream` aceita os mesmos parâmetros. **Mudança de contrato** — substitua a página inteira a cada evento SSE `snapshot`, inclusive ao receber `[]`. A primeira consulta é imediata e as próximas ocorrem cinco segundos após a anterior, por conexão. Ao reconectar, use o novo snapshot.
+
+Ofertas de valor fixo expiram em uma hora. Os limites são iguais ao total. A cotação é simulada (MOCK, simulated=true), registrada na criação em quotedAt e sem prêmio. Não use para operações reais.

@@ -1,6 +1,7 @@
 package br.com.vinisantosdev.satsflow.usecase
 
-import br.com.vinisantosdev.satsflow.cache.OrderCacheService
+import br.com.vinisantosdev.satsflow.dto.BookFilter
+import org.springframework.data.r2dbc.core.R2dbcEntityTemplate
 import br.com.vinisantosdev.satsflow.dto.CreateOrderRequest
 import br.com.vinisantosdev.satsflow.domain.Order
 import br.com.vinisantosdev.satsflow.dto.OrderResponse
@@ -10,7 +11,6 @@ import br.com.vinisantosdev.satsflow.dto.toResponse
 import br.com.vinisantosdev.satsflow.enuns.OrderStatus
 import br.com.vinisantosdev.satsflow.enuns.OrderType
 import br.com.vinisantosdev.satsflow.repository.OrderRepository
-import br.com.vinisantosdev.satsflow.repository.TradeRepository
 import br.com.vinisantosdev.satsflow.strategy.OrderMatchingContext
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -22,10 +22,9 @@ import java.util.*
 @Service
 class OrderUseCase(
     private val orderRepository: OrderRepository,
-    private val tradeRepository: TradeRepository,
+    private val template: R2dbcEntityTemplate,
     private val matchingContext: OrderMatchingContext,
     private val validationChain: OrderValidationChain,
-    private val cacheService: OrderCacheService, // <-- estava tipado como OrderValidationChain
     private val eventPublisher: OrderEventPublisher,
     private val priceQuoteService: PriceQuoteService,
 ) {
@@ -36,49 +35,44 @@ class OrderUseCase(
         return priceQuoteService.getCurrentBtcPrice()
             .map { price -> request.toDomain(userId, price) }
             .flatMap { order -> validationChain.build().validate(order) }
-            .flatMap { validOrder -> orderRepository.save(validOrder) }
+            .flatMap { validOrder -> template.insert(validOrder) }
             .flatMap { savedOrder ->
                 eventPublisher.publishOrderCreated(savedOrder)
                     .thenReturn(savedOrder)
             }
             .flatMap { savedOrder ->
-                tryMatch(savedOrder).thenReturn(savedOrder)
+                tryMatch(savedOrder).then(orderRepository.findById(savedOrder.id))
             }
             .map { it.toResponse() }
             .doOnSuccess { log.info("Ordem criada") }
     }
 
-    fun listOpenOrders(): Flux<OrderResponse> =
-        cacheService.getOpenOrders()
-            .switchIfEmpty(
-                orderRepository.findByStatus(OrderStatus.OPEN)
-                    .collectList()
-                    .flatMapMany { orders ->
-                        cacheService.cacheOpenOrders(orders)
-                            .thenMany(Flux.fromIterable(orders))
-                    }
-            )
-            .map { it.toResponse() }
+    fun listOpenOrders(filter: BookFilter): Flux<OrderResponse> {
+        filter.validate()
+        return orderRepository.openPage(
+            filter.type?.name, filter.paymentMethod?.name, filter.minBrl, filter.maxBrl,
+            filter.size, filter.page * filter.size
+        ).map { it.toResponse() }
+    }
 
     fun getUserOrders(userId: UUID): Flux<OrderResponse> =
         orderRepository.findByUserIdAndStatus(userId, OrderStatus.OPEN)
+            .filter { it.expiresAt?.isAfter(java.time.Instant.now()) == true }
             .map { it.toResponse() }
 
     @Transactional
     fun cancelOrder(orderId: UUID, userId: UUID): Mono<Void> =
-        orderRepository.findById(orderId)
+        orderRepository.lockOrder(orderId)
             .filter { it.userId == userId }
             .switchIfEmpty(Mono.error(IllegalArgumentException("Ordem não encontrada ou sem permissão")))
             .filter { it.status == OrderStatus.OPEN }
             .switchIfEmpty(Mono.error(IllegalStateException("Apenas ordens abertas podem ser canceladas")))
             .map { it.copy(status = OrderStatus.CANCELLED) }
             .flatMap { orderRepository.save(it) }
-            .flatMap { cacheService.evictOpenOrders() }
             .then()
 
     private fun tryMatch(order: Order): Mono<Void> =
         matchingContext.findMatches(order)
-            .filter { it.userId != order.userId }
             .next()
             .flatMap { matchedOrder ->
                 val (buyOrder, sellOrder) = if (order.type == OrderType.BUY)
@@ -93,18 +87,17 @@ class OrderUseCase(
                     sellerId = sellOrder.userId,
                     amountBtc = minOf(buyOrder.amountBtc, sellOrder.amountBtc),
                     pricePerBtc = sellOrder.pricePerBtc,
-                    totalBrl = minOf(buyOrder.amountBtc, sellOrder.amountBtc) * sellOrder.pricePerBtc,
+                    totalBrl = sellOrder.totalBrl,
                 )
 
-                tradeRepository.save(trade)
+                template.insert(trade)
                     .flatMap { savedTrade ->
                         val updateBuy = orderRepository.save(buyOrder.copy(status = OrderStatus.MATCHED))
                         val updateSell = orderRepository.save(sellOrder.copy(status = OrderStatus.MATCHED))
 
-                        Mono.zip(updateBuy, updateSell)
+                        updateBuy.then(updateSell)
                             .flatMap {
-                                cacheService.evictOpenOrders()
-                                    .then(eventPublisher.publishOrderMatched(savedTrade))
+                                eventPublisher.publishOrderMatched(savedTrade)
                             }
                             .doOnSuccess {
                                 log.info("Match realizado")

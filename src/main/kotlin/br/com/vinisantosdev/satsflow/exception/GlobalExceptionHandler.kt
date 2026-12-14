@@ -49,6 +49,12 @@ class GlobalExceptionHandler {
         return Mono.just(ResponseEntity(errorResponse, HttpStatus.NOT_FOUND))
     }
 
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException::class)
+    fun handleStatus(ex: org.springframework.web.server.ResponseStatusException): ResponseEntity<ErrorResponse> =
+        ResponseEntity.status(ex.statusCode).body(ErrorResponse(
+            message = "Requisição inválida", status = ex.statusCode.value()
+        ))
+
     @ExceptionHandler(Exception::class)
     fun handleGenericException(
         ex: Exception,

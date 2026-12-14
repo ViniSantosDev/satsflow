@@ -30,6 +30,6 @@ fun CreateOrderRequest.toDomain(userId: UUID, pricePerBtc: BigDecimal): Order {
         updatedAt = now,
         totalBrl = this.amountBrl,
         paymentMethod = this.paymentMethod,
-        expiresAt = null,
+        expiresAt = now.plusSeconds(3600),
     )
 }

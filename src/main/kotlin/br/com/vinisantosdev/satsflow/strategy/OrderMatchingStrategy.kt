@@ -25,10 +25,12 @@ class BestPriceMatchingStrategy(
         OrderType.BUY -> orderRepository.findMatchingSellOrders(
             maxPrice = order.pricePerBtc,
             minAmount = order.amountBtc,
+            method = order.paymentMethod.name, total = order.totalBrl, owner = order.userId,
         )
         OrderType.SELL -> orderRepository.findMatchingBuyOrders(
             minPrice = order.pricePerBtc,
             minAmount = order.amountBtc,
+            method = order.paymentMethod.name, total = order.totalBrl, owner = order.userId,
         )
     }
 }
@@ -43,11 +45,13 @@ class ExactAmountMatchingStrategy(
         OrderType.BUY -> orderRepository.findMatchingSellOrders(
             maxPrice = order.pricePerBtc,
             minAmount = order.amountBtc,
+            method = order.paymentMethod.name, total = order.totalBrl, owner = order.userId,
         ).filter { it.amountBtc == order.amountBtc }
 
         OrderType.SELL -> orderRepository.findMatchingBuyOrders(
             minPrice = order.pricePerBtc,
             minAmount = order.amountBtc,
+            method = order.paymentMethod.name, total = order.totalBrl, owner = order.userId,
         ).filter { it.amountBtc == order.amountBtc }
     }
 }
