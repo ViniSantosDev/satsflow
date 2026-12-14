@@ -15,12 +15,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
+      postgres:
+        image: postgres:16-alpine
+        ports: ['5432:5432']
+        env:
+          POSTGRES_USER: testuser
+          POSTGRES_PASSWORD: test-only
+        options: --health-cmd "pg_isready -U testuser" --health-interval 2s --health-retries 10
       redis:
         image: redis:7-alpine
         ports: ['6379:6379']
         options: --health-cmd "redis-cli ping" --health-interval 2s --health-retries 10
     env:
       SATSFLOW_TEST_REDIS_PORT: '6379'
+      SATSFLOW_TEST_POSTGRES_PORT: '5432'
     steps:
       - uses: actions/checkout@v4
         with:

@@ -10,7 +10,6 @@ import java.util.UUID
 
 data class OrderResponse(
     val id: UUID,
-    val userId: UUID,
     val type: OrderType,
     val amountBtc: BigDecimal,
     val pricePerBtc: BigDecimal,
@@ -20,7 +19,6 @@ data class OrderResponse(
 
 fun Order.toResponse(): OrderResponse = OrderResponse(
     id = this.id,
-    userId = this.userId,
     type = this.type,
     amountBtc = this.amountBtc,
     pricePerBtc = this.pricePerBtc,

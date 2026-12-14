@@ -1,5 +1,6 @@
 package br.com.vinisantosdev.satsflow.config
 
+import br.com.vinisantosdev.satsflow.nostr.SessionRegistry
 import java.time.Duration
 import java.util.Base64
 import java.util.UUID
@@ -16,7 +17,9 @@ import org.springframework.security.oauth2.core.OAuth2Error
 import org.springframework.security.oauth2.core.OAuth2TokenValidator
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm
+import org.springframework.security.oauth2.jwt.BadJwtException
 import org.springframework.security.oauth2.jwt.Jwt
+import reactor.core.publisher.Mono
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder
@@ -30,13 +33,18 @@ class SecurityConfig(
 ) {
 
     @Bean
-    fun securityFilterChain(http: ServerHttpSecurity): SecurityWebFilterChain =
+    fun securityFilterChain(
+        http: ServerHttpSecurity,
+        sessions: SessionRegistry,
+        @Value("\${app.nostr.enabled:false}") enabled: Boolean
+    ): SecurityWebFilterChain =
         http
             .csrf { it.disable() }
             .authorizeExchange { auth ->
                 auth
                     // Endpoints públicos
-                    .pathMatchers(HttpMethod.POST, "/api/v1/auth/**").permitAll()
+                    .pathMatchers(HttpMethod.POST, "/api/v1/auth/nostr/*").permitAll()
+                    .pathMatchers(HttpMethod.GET, "/api/v1/profiles/*").permitAll()
                     .pathMatchers(HttpMethod.GET, "/api/v1/orders").permitAll()
                     .pathMatchers(HttpMethod.GET, "/api/v1/orders/stream").permitAll()
                     .pathMatchers("/actuator/health", "/actuator/info").permitAll()
@@ -45,7 +53,17 @@ class SecurityConfig(
             }
             .oauth2ResourceServer { oauth2 ->
                 oauth2.jwt { jwt ->
-                    jwt.jwtDecoder(jwtDecoder())
+                    val decoder = jwtDecoder()
+                    jwt.jwtDecoder { token ->
+                        decoder.decode(token).flatMap { verified ->
+                            val issuedHere = verified.claims["token_use"] == "nostr-session"
+                            when {
+                                enabled && issuedHere -> sessions.check(verified)
+                                !enabled && !issuedHere -> Mono.just(verified)
+                                else -> Mono.error(BadJwtException("Invalid session"))
+                            }
+                        }
+                    }
                 }
             }
             .build()

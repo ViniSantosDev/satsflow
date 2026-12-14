@@ -16,7 +16,7 @@ services:
     networks:
       - satsflow-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d satsflow"]
+      test: ["CMD-SHELL", "pg_isready -U myapp_user -d myapp_db"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -42,10 +42,11 @@ services:
     build: .
     container_name: satsflow-app
     environment:
-      SPRING_PROFILES_ACTIVE: postgres
-      SPRING_R2DBC_URL: r2dbc:postgresql://postgres:5432/satsflow
-      SPRING_R2DBC_USERNAME: postgres
-      SPRING_R2DBC_PASSWORD: postgres
+      SPRING_SQL_INIT_MODE: always
+      SPRING_SQL_INIT_SCHEMA_LOCATIONS: classpath:schema-postgres.sql,classpath:nostr-identity.sql
+      SPRING_R2DBC_URL: r2dbc:postgresql://postgres:5432/myapp_db
+      SPRING_R2DBC_USERNAME: myapp_user
+      SPRING_R2DBC_PASSWORD: myapp_password
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       APP_NOSTR_ENABLED: ${APP_NOSTR_ENABLED:-false}
