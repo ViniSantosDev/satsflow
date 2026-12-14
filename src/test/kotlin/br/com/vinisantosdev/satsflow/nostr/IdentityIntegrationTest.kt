@@ -196,7 +196,7 @@ class IdentityIntegrationTest {
     fun publicBookFiltersPrivacyAndLiveRemoval() {
         instance().use { app ->
             val api = client(app)
-            val token = login(api, newKey())
+            var token = login(api, newKey())
             val path = "/api/v1/orders"
             fun create(amount: Int, method: String, side: String = "SELL") =
                 api.post().uri(path).headers { it.setBearerAuth(token) }
@@ -205,7 +205,7 @@ class IdentityIntegrationTest {
                     .returnResult().responseBody!!["id"].asText()
             val first = create(101, "PIX")
             val second = create(102, "PIX")
-            create(101, "TED")
+            val ted = create(101, "TED")
             create(102, "PIX", "BUY")
             val query = "?type=SELL&paymentMethod=PIX&minBrl=101&maxBrl=102"
             fun page(suffix: String) = api.get().uri(path + query + suffix).exchange()
@@ -234,6 +234,12 @@ class IdentityIntegrationTest {
                 .bind("id", UUID.fromString(second)).then().block()
             assertEquals("[]", snapshots.next())
             assertTrue(page("").isEmpty)
+            token = login(api, newKey())
+            val buy = create(101, "TED", "BUY")
+            val remaining = api.get().uri(path).exchange().expectStatus().isOk
+                .expectBody(JsonNode::class.java).returnResult().responseBody!!
+            assertTrue(remaining.none { it["id"].asText() in setOf(ted, buy) })
+            assertTrue(remaining.any { it["type"].asText() == "BUY" })
         }
     }
 }

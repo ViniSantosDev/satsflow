@@ -87,7 +87,7 @@ class OrderUseCase(
                     sellerId = sellOrder.userId,
                     amountBtc = minOf(buyOrder.amountBtc, sellOrder.amountBtc),
                     pricePerBtc = sellOrder.pricePerBtc,
-                    totalBrl = minOf(buyOrder.amountBtc, sellOrder.amountBtc) * sellOrder.pricePerBtc,
+                    totalBrl = sellOrder.totalBrl,
                 )
 
                 template.insert(trade)
@@ -95,7 +95,7 @@ class OrderUseCase(
                         val updateBuy = orderRepository.save(buyOrder.copy(status = OrderStatus.MATCHED))
                         val updateSell = orderRepository.save(sellOrder.copy(status = OrderStatus.MATCHED))
 
-                        Mono.zip(updateBuy, updateSell)
+                        updateBuy.then(updateSell)
                             .flatMap {
                                 eventPublisher.publishOrderMatched(savedTrade)
                             }
