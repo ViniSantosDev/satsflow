@@ -29,9 +29,10 @@ class IdentityIntegrationTest {
     private val origin = "https://test-${UUID.randomUUID()}.example.org"
     private val jwtKey = Base64.getEncoder().encodeToString(newKey())
 
-    private fun instance() = SpringApplicationBuilder(SatsflowApplication::class.java)
+    private fun instance(limits: Boolean = false) = SpringApplicationBuilder(SatsflowApplication::class.java)
         .profiles("test").run(
             "--server.port=0", "--server.address=127.0.0.1", "--app.nostr.enabled=true",
+            "--app.plans.limits-enabled=$limits",
             "--app.nostr.origin=$origin", "--app.jwt.issuer=test", "--app.jwt.audience=test",
             "--app.jwt.secret=$jwtKey", "--spring.data.redis.host=127.0.0.1",
             "--spring.data.redis.port=${System.getenv("SATSFLOW_TEST_REDIS_PORT")}",
@@ -240,6 +241,73 @@ class IdentityIntegrationTest {
                 .expectBody(JsonNode::class.java).returnResult().responseBody!!
             assertTrue(remaining.none { it["id"].asText() in setOf(ted, buy) })
             assertTrue(remaining.any { it["type"].asText() == "BUY" })
+            fun activity(auth: String) = api.get().uri("/api/v1/plans/me").headers { it.setBearerAuth(auth) }
+                .exchange().expectStatus().isOk.expectBody(JsonNode::class.java).returnResult().responseBody!!
+            assertFalse(activity(token)["usage"]["limitsEnabled"].asBoolean())
+            assertEquals(0, activity(token)["activity"]["completedTrades"].asInt())
+            app.getBean(DatabaseClient::class.java).sql("UPDATE trades SET status='COMPLETED' WHERE buy_order_id=:id")
+                .bind("id", UUID.fromString(buy)).then().block()
+            assertEquals(101, activity(token)["activity"]["completedVolumeBrl"].asInt())
+            assertEquals(0, activity(login(api, newKey()))["activity"]["completedVolumeBrl"].asInt())
+        }
+    }
+
+    @Test
+    fun plansAndConcurrentCapacityAcrossReplicas() {
+        instance(true).use { first ->
+            instance(true).use { second ->
+                val api = client(first)
+                val other = client(second)
+                val path = "/api/v1/plans"
+                api.get().uri(path).exchange().expectStatus().isOk.expectBody()
+                    .jsonPath("$.billingEnabled").isEqualTo(false)
+                    .jsonPath("$.tradingFeePercent").isEqualTo(0)
+                    .jsonPath("$.plans[2].maxOpenOrders").isEqualTo(100)
+                api.get().uri("$path/me").exchange().expectStatus().isUnauthorized
+                val token = login(api, newKey())
+                val peer = login(other, newKey())
+                fun profile(auth: String) = api.get().uri("$path/me").headers { it.setBearerAuth(auth) }
+                    .exchange().expectStatus().isOk.expectBody(JsonNode::class.java).returnResult().responseBody!!
+                val orders = "/api/v1/orders"
+                fun create(client: WebTestClient) = client.post().uri(orders).headers { it.setBearerAuth(token) }
+                    .bodyValue(mapOf("amountBrl" to 567, "type" to "BUY", "paymentMethod" to "TED")).exchange()
+                val order = create(api).expectStatus().isCreated.expectBody(JsonNode::class.java)
+                    .returnResult().responseBody!!["id"].asText()
+                create(api).expectStatus().isCreated
+                val start = CyclicBarrier(2)
+                val pool = Executors.newFixedThreadPool(2)
+                try {
+                    val attempts = listOf(api, other).map { c ->
+                        pool.submit<Int> {
+                            start.await(5, TimeUnit.SECONDS)
+                            create(c).expectBody().returnResult().status.value()
+                        }
+                    }
+                    assertEquals(listOf(201, 409), attempts.map { it.get(15, TimeUnit.SECONDS) }.sorted())
+                } finally {
+                    pool.shutdownNow()
+                }
+                assertEquals(0, profile(token)["usage"]["availableSlots"].asInt())
+                assertEquals(3, profile(peer)["usage"]["availableSlots"].asInt())
+                api.delete().uri("$orders/$order").headers { it.setBearerAuth(token) }.exchange()
+                    .expectStatus().isNoContent
+                assertEquals(1, profile(token)["usage"]["availableSlots"].asInt())
+                val id = UUID.fromString(SignedJWT.parse(token).jwtClaimsSet.subject)
+                val db = first.getBean(DatabaseClient::class.java)
+                db.sql("INSERT INTO plan_grants VALUES (:id,'PRO',now()+interval '1 day')")
+                    .bind("id", id).then().block()
+                assertEquals(28, profile(token)["usage"]["availableSlots"].asInt())
+                create(other).expectStatus().isCreated
+                create(other).expectStatus().isCreated
+                db.sql("UPDATE plan_grants SET expires_at=now() WHERE user_id=:id").bind("id", id).then().block()
+                val usage = profile(token)["usage"]
+                assertEquals("FREE", usage["tier"].asText())
+                assertEquals(4, usage["openOrders"].asInt())
+                assertEquals(0, usage["availableSlots"].asInt())
+                create(other).expectStatus().isEqualTo(409)
+                db.sql("UPDATE orders SET expires_at=now() WHERE user_id=:id").bind("id", id).then().block()
+                assertEquals(3, profile(token)["usage"]["availableSlots"].asInt())
+            }
         }
     }
 }

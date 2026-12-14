@@ -129,3 +129,13 @@ CREATE TABLE IF NOT EXISTS trades (
     created_at TIMESTAMPTZ NOT NULL,
     completed_at TIMESTAMPTZ
 );
+
+-- Acesso temporário concedido pelo operador no piloto. Não registra pagamentos.
+CREATE TABLE IF NOT EXISTS plan_grants (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    tier VARCHAR(10) NOT NULL CHECK (tier IN ('PRO', 'BUSINESS')),
+    expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_plan_usage ON orders(user_id, expires_at) WHERE status = 'OPEN';
+CREATE INDEX IF NOT EXISTS idx_completed_buyer ON trades(buyer_id) WHERE status = 'COMPLETED';
+CREATE INDEX IF NOT EXISTS idx_completed_seller ON trades(seller_id) WHERE status = 'COMPLETED';

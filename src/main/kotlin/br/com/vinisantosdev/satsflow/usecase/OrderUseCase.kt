@@ -1,6 +1,7 @@
 package br.com.vinisantosdev.satsflow.usecase
 
 import br.com.vinisantosdev.satsflow.dto.BookFilter
+import br.com.vinisantosdev.satsflow.plans.PlanService
 import org.springframework.data.r2dbc.core.R2dbcEntityTemplate
 import br.com.vinisantosdev.satsflow.dto.CreateOrderRequest
 import br.com.vinisantosdev.satsflow.domain.Order
@@ -22,6 +23,7 @@ import java.util.*
 @Service
 class OrderUseCase(
     private val orderRepository: OrderRepository,
+    private val plans: PlanService,
     private val template: R2dbcEntityTemplate,
     private val matchingContext: OrderMatchingContext,
     private val validationChain: OrderValidationChain,
@@ -35,7 +37,7 @@ class OrderUseCase(
         return priceQuoteService.getCurrentBtcPrice()
             .map { price -> request.toDomain(userId, price) }
             .flatMap { order -> validationChain.build().validate(order) }
-            .flatMap { validOrder -> template.insert(validOrder) }
+            .flatMap { validOrder -> plans.checkCapacity(userId).then(template.insert(validOrder)) }
             .flatMap { savedOrder ->
                 eventPublisher.publishOrderCreated(savedOrder)
                     .thenReturn(savedOrder)

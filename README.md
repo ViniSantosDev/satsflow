@@ -138,3 +138,13 @@ Reaplique `src/main/resources/schema-postgres.sql` no PostgreSQL antes de usar o
 `GET /api/v1/orders/stream` aceita os mesmos parâmetros. **Mudança de contrato** — substitua a página inteira a cada evento SSE `snapshot`, inclusive ao receber `[]`. A primeira consulta é imediata e as próximas ocorrem cinco segundos após a anterior, por conexão. Ao reconectar, use o novo snapshot.
 
 Ofertas de valor fixo expiram em uma hora. Os limites são iguais ao total. A cotação é simulada (MOCK, simulated=true), registrada na criação em quotedAt e sem prêmio. Não use para operações reais.
+
+### Planos experimentais e atividade privada
+
+Reaplique `src/main/resources/schema-postgres.sql` antes de iniciar o piloto. Não há cobrança nem taxa de negociação. Os preços em reais são hipóteses para validação.
+
+- `GET /api/v1/plans` retorna o catálogo público Free (R$ 0, 3 ofertas), PRO (R$ 29,90/mês, 30) e Business (R$ 99,90/mês, 100).
+- `GET /api/v1/plans/me` exige Bearer e retorna uso, validade e quantidade e volume bruto em BRL de negócios COMPLETED do titular, acumulados desde o início. Volume inclui compras e vendas e não representa lucro.
+- Por padrão, `availableSlots` é nulo e os limites comerciais estão desligados. Para testar, defina `APP_PLANS_LIMITS_ENABLED=true` em todas as réplicas. O limite de frequência de requisições continua independente.
+- Para testar um plano, o operador insere na tabela plan_grants o user_id de teste, tier PRO ou BUSINESS e expires_at futuro. Remover a linha ou deixar o prazo vencer restaura Free. Não há endpoint público de ativação.
+- As ofertas OPEN ainda válidas ocupam vagas. Sem vaga, a criação retorna HTTP 409. O rebaixamento preserva ofertas existentes. Cancelamento, match e expiração liberam vagas. O controle requer PostgreSQL em READ COMMITTED.
